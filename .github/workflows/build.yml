@@ -1,0 +1,48 @@
+name: Build Zenda Docs APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Zenda_Docs_Source.zip'
+      - '.github/workflows/build.yml'
+      - 'app/**'
+      - '*.gradle'
+      - 'gradle.properties'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare source
+        run: |
+          mkdir -p build-source
+          if [ -f Zenda_Docs_Source.zip ]; then
+            unzip -q Zenda_Docs_Source.zip -d build-source
+          else
+            cp -r app settings.gradle build.gradle gradle.properties build-source/
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build test APK
+        working-directory: build-source
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify APK and prepare download
+        run: |
+          mkdir -p output
+          cp build-source/app/build/outputs/apk/debug/app-debug.apk output/Zenda_Docs.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose output/Zenda_Docs.apk
+          sha256sum output/Zenda_Docs.apk > output/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zenda-Docs-APK
+          path: output/
+          if-no-files-found: error
